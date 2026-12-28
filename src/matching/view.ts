@@ -96,16 +96,42 @@ export class View {
     }
 
     /**
-     * The parser has added a node to the end of its parent.
+     * The parser has added a node to its parent.
      *
      * @param node - The node.
+     * @param next - The one it was put before, if it isn't the last.
      */
-    add(node: ChildNode): void {
+    add(node: ChildNode, next?: ChildNode | null): void {
         const { parent } = node;
         const siblings = parent && this.#children.get(parent);
         if (!siblings) return;
-        this.#parents.set(node, parent);
-        siblings.push(node);
+        this.#setParent(node, parent);
+        // (A callback can have put the next one here: then it isn't known.)
+        const index = next ? siblings.lastIndexOf(next) : -1;
+        siblings.splice(index === -1 ? siblings.length : index, 0, node);
+    }
+
+    /**
+     * The parser is about to take a node from its parent.
+     *
+     * @param node - The node.
+     */
+    remove(node: ChildNode): void {
+        // (A callback can have moved it: it may not be in two lists.)
+        for (const parent of new Set([node.parent, this.parentOf(node)])) {
+            const siblings = parent && this.#children.get(parent);
+            const index = siblings?.lastIndexOf(node) ?? -1;
+            if (index !== -1) siblings?.splice(index, 1);
+        }
+        this.#setParent(node);
+    }
+
+    // Where the parser has put a node now. If its children are known, it stays
+    // where it was: its new parent could be in it, which would be a circle.
+    #setParent(node: ChildNode, parent?: ParentNode): void {
+        if (this.#children.has(node)) return;
+        if (parent) this.#parents.set(node, parent);
+        else this.#parents.delete(node);
     }
 
     // The way down. It only goes to a node from its parent as parsed: there is

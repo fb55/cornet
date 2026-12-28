@@ -52,8 +52,16 @@ function errorOf(run: () => void): string | undefined {
     }
 }
 
+/** When elements were closed, by their numbers. */
+export interface Clock {
+    now: number;
+    closedAt: Map<number, number>;
+}
+
 /** A parser with cornet. */
 export interface Subject {
+    /** Is kept by a parser without cornet, or else by a selector for all. */
+    clock?: Clock;
     select: CornetClass["select"];
     write: (chunk: string) => void;
     end: () => void;
@@ -69,14 +77,14 @@ interface Selection {
     /** The same, but only at the end of the document. */
     last: number[];
     once: boolean;
-    /** What was closed before the selector was added. */
-    missed: Set<number>;
+    /** When it was added. What was closed until then isn't reported. */
+    added: number;
 }
 
 /** One document that is parsed, with some selectors. */
 export class Run {
     #selections: Selection[] = [];
-    readonly #closed = new Set<number>();
+    readonly #clock: Clock;
     readonly failures: Failure[] = [];
     /** Whether callbacks change the document. */
     readonly isEdited: boolean;
@@ -105,9 +113,13 @@ export class Run {
         this.#case = input;
         this.isEdited = random.chance(50);
         this.#isSwapped = this.isEdited && input.seed % 16 === 0;
-        subject.select("*", (element) => {
-            this.#closed.add(numberOf(element));
-        });
+        const clock = { closedAt: new Map<number, number>(), now: 0 };
+        this.#clock = subject.clock ?? clock;
+        if (!subject.clock) {
+            subject.select("*", (element) => {
+                clock.closedAt.set(numberOf(element), ++clock.now);
+            });
+        }
     }
 
     // Adds a selector, which has to be refused exactly if css-select does so.
@@ -120,7 +132,7 @@ export class Run {
         const found: number[] = [];
         const last: number[] = [];
         const once = this.#random.chance(10);
-        const missed = new Set(this.#closed);
+        const added = this.#clock.now;
         const expected = errorOf(() => {
             compile(selector, { ...this.#case.options });
         });
@@ -141,7 +153,7 @@ export class Run {
         if (actual !== expected) {
             this.fail(selector, `${actual ?? ""} for ${expected ?? ""}`);
         } else if (expected === undefined) {
-            this.#selections.push({ found, last, missed, once, selector });
+            this.#selections.push({ added, found, last, once, selector });
         }
     }
 
@@ -177,11 +189,12 @@ export class Run {
             this.#selections = this.#selections.filter(
                 ({ found, once }) => !once || found.length === 0,
             );
-            for (const { found, missed } of this.#selections) {
-                found.length = 0;
-                missed.clear();
+            for (const selection of this.#selections) {
+                selection.added = 0;
+                selection.found.length = 0;
             }
-            this.#closed.clear();
+            this.#clock.now = 0;
+            this.#clock.closedAt.clear();
         }
 
         const early = 1 + random.below(4);
@@ -202,14 +215,19 @@ export class Run {
      */
     compare(document: Document): Result {
         let matches = 0;
+        const { closedAt } = this.#clock;
         for (const selection of this.#selections) {
-            const { found, last, missed, once, selector } = selection;
+            const { added, found, last, once, selector } = selection;
             const all = selectAll<ChildNode, Element>(selector, document, {
                 ...this.#case.options,
                 cacheResults: false,
             })
                 .map((element) => numberOf(element))
-                .filter((number) => !missed.has(number));
+                .filter(
+                    (number) =>
+                        (closedAt.get(number) ?? Number.POSITIVE_INFINITY) >
+                        added,
+                );
             // With `once`, the end reports the first, but others can be earlier.
             const isEarly = last.length === 0 && found.length === 1;
             const expected = once

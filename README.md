@@ -100,6 +100,34 @@ console.log(render(cornet.root)); //=> <p><img src="a.png" loading="lazy"></p>
 To parse a stream, pass the handler to htmlparser2's `WritableStream` or
 `WebWritableStream` instead of its `Parser`.
 
+## Parse like browsers do
+
+htmlparser2 is fast and takes markup as it is written. Browsers repair it: they
+add a `<tbody>` to a table, move a stray paragraph out of it, and close elements
+in the right order. If your selectors come from a browser, or pages are badly
+broken, use the `Cornet` of `cornet/parse5`, which parses with
+[parse5](https://github.com/inikulin/parse5):
+
+    npm install cornet parse5 parse5-htmlparser2-tree-adapter
+
+There is no separate parser here; you write the page to the `Cornet`:
+
+```js
+import { Cornet } from "cornet/parse5";
+import render from "dom-serializer";
+
+const cornet = new Cornet();
+cornet.select("tbody > tr > td", (cell) => console.log(cell.attribs.id));
+cornet.remove("table p");
+
+cornet.write("<table><td id=a>1");
+cornet.end("<p>2</table>");
+
+console.log(render(cornet.root));
+//=> a
+//=> <html><head></head><body><table><tbody><tr><td id="a">1</td></tr></tbody></table></body></html>
+```
+
 ## API
 
 ### `select(source, selector, options)`
@@ -166,6 +194,17 @@ new Parser(cornet).end(
 Removes every element that matches `selector` from the document. Takes the same
 options and also returns a function that stops it.
 
+### `cornet/parse5`
+
+`new Cornet(options)` takes the options of
+[parse5](https://parse5.js.org/interfaces/parse5.ParserOptions.html) (except
+`treeAdapter`) and those of css-select. It has `root`, `select()` and `remove()`,
+as above, and:
+
+- `cornet.write(chunk)` parses the next part of the page, a string, and then
+  reports the elements that are certain.
+- `cornet.end(chunk)` parses the last part, if any, and ends the page.
+
 ## When an element is reported
 
 cornet reports the same elements that css-select finds in the finished document
@@ -217,14 +256,35 @@ have removed before.
 **Templates**: as in css-select, elements inside of a `<template>` are not
 reported, unless `xmlMode` is set.
 
+**With `cornet/parse5`**, callbacks run after each `write()`, when all of that part
+is in the document. Some elements wait longer, as parse5 can still move them:
+
+- Inside of a `<b>`, `<a>` or another formatting element, with an element such as
+  `<div>` between them, until that is closed: in `<a><div><p>`, the `<p>` waits for
+  the `</div>`. If the markup is misnested there, some wait for the end.
+- Until the `<body>` has text or an element such as `<img>`, `<li>` or `<table>`,
+  unless there is a `<body>` tag.
+- Until an ancestor is closed, if a selector asks for the place of one that can be
+  a table, or for a missing attribute of one that can be the `<body>`:
+  `:first-child td` and `:not(.dark) p`, but not `tr:first-child td` or
+  `div:not(.dark) p`. `:header a` waits for the heading, too.
+
+While more than 64 elements are open, cornet doesn't look for matches after every
+small part. Matches can then wait for a later part or for the final scan. That
+scan uses document order, which can change which match a `once` selector gets.
+
+If parse5 replaces a wrongly nested formatting element by a copy, a selector that
+is added later can also get the old one.
+
 **Memory.** With htmlparser2, removing links with `cornet.remove("a")` alone lets
 them be collected. Some selectors, including `li:last-child` and `[rel~=nofollow]`,
 make cornet save the children of all ancestors of each element that it reports
 from then on. Those children stay reachable for as long as their parent, even if
-the selector is stopped.
+the selector is stopped. `cornet/parse5` always saves these children.
 
 This is checked with random selectors and documents: `npm run fuzz` compares
-cornet with css-select (with `cacheResults: false`) for a minute.
+cornet with css-select (with `cacheResults: false`) for a minute, and
+`npm run fuzz -- 60 1 parse5` does it with parse5.
 
 ## Changes from 0.1
 

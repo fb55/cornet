@@ -32,6 +32,7 @@ export class Cornet extends DomHandler {
      */
     constructor(options?: CornetOptions) {
         super(undefined, options, (element) => {
+            this.#matching.mark(element);
             this.#matching.close(element);
         });
         this.#matching = new Matching(options);
