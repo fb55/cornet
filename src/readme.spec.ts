@@ -1,14 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { runInThisContext } from "node:vm";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The modules the examples import, as Vite resolves them. */
 const modules: Record<string, () => Promise<unknown>> = {
     cornet: async () => import("./index.js"),
     "dom-serializer": async () => import("dom-serializer"),
     domutils: async () => import("domutils"),
+    "encoding-sniffer": async () => import("encoding-sniffer"),
     htmlparser2: async () => import("htmlparser2"),
+    "node:stream": async () => import("node:stream"),
 };
 
 const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
@@ -37,9 +39,40 @@ async function run(code: string): Promise<void> {
     await example(modules);
 }
 
+/** The pages the examples load. */
+const pages = new Map<string, string | Uint8Array<ArrayBuffer>>([
+    [
+        "https://example.com/news",
+        ["First", "Second", "Third"]
+            .map((title, index) => {
+                const link = `<a href=/${index + 1}>${title} story</a>`;
+                return `<article><h2>${link}</h2></article>`;
+            })
+            .join(""),
+    ],
+    [
+        // 日本 in Shift_JIS.
+        "https://example.com/japanese",
+        Uint8Array.from(
+            Buffer.from("<title>\u0093\u00FA\u0096\u007B</title>", "latin1"),
+        ),
+    ],
+]);
+
 describe("the examples in the readme", () => {
+    beforeEach(() => {
+        const init = {
+            headers: { "content-type": 'text/html; charset="shift_jis"' },
+        };
+        vi.stubGlobal(
+            "fetch",
+            (url: string) => new Response(pages.get(url), init),
+        );
+    });
+
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it.each(examples.map((code, index) => [index + 1, code] as const))(
