@@ -1,5 +1,6 @@
 import { render } from "dom-serializer";
 import type { Element } from "domhandler";
+import { appendChild, getElementsByTagName } from "domutils";
 import { Parser } from "htmlparser2";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,7 +34,7 @@ function select(
  */
 function name(element: Element): string {
     const { id } = element.attribs;
-    return id ? `${element.name}#${id}` : element.name;
+    return id === undefined ? element.name : `${element.name}#${id}`;
 }
 
 describe("cornet", () => {
@@ -253,35 +254,76 @@ describe("cornet", () => {
         expect(found).toStrictEqual(["p#2", "p#3"]);
     });
 
-    /*
-     * An element is tested when it closes, and nothing after it is known
-     * then. These are wrong, and stay so until matches wait until they are
-     * certain.
-     */
-    describe("selectors that depend on later content", () => {
-        const list = "<ul><li id=1></li><li id=2></li><li id=3></li></ul>";
-
-        it.each([
-            [":last-child", "li:last-child", ["li#1", "li#2", "li#3"]],
-            [":only-child", "li:only-child", ["li#1"]],
-            [":nth-last-child()", "li:nth-last-child(2)", []],
-            [":not(:last-child)", "li:not(:last-child)", []],
-            [":has(+ li)", "li:has(+ li)", []],
-            ["an ancestor", "ul:has([id='3']) > li", ["li#3"]],
-        ])("matches %s too early", (_title, selector, expected) => {
-            expect(select(selector, list)).toStrictEqual(expected);
+    it("reports an element once that a callback has moved further down", () => {
+        const cornet = new Cornet();
+        const found: unknown[] = [];
+        cornet.select("b", vi.fn<() => void>());
+        cornet.select("aside", (aside) => {
+            for (const note of getElementsByTagName("i", cornet.root)) {
+                appendChild(aside, note);
+            }
         });
-
-        it("matches the document as callbacks left it", () => {
-            const cornet = new Cornet();
-            const found: string[] = [];
-            cornet.remove("script");
-            cornet.select("script + p", (element) => {
-                found.push(name(element));
-            });
-            new Parser(cornet).end("<div><script></script><p></p></div>");
-
-            expect(found).toStrictEqual([]);
+        cornet.select("i:lang('')", (element) => {
+            found.push(name(element));
         });
+        new Parser(cornet).end("<p><b></b><i></i></p><aside></aside>");
+
+        expect(found).toStrictEqual(["i"]);
+    });
+
+    it("reports a note once that a callback has moved to the next article", () => {
+        const cornet = new Cornet();
+        const notes: Element[] = [];
+        cornet.select("article:has(img) i", (note) => {
+            notes.push(note);
+        });
+        cornet.select("aside", (aside) => {
+            for (const note of notes) appendChild(aside, note);
+        });
+        const parser = new Parser(cornet);
+        parser.write("<article><img><i id=one></i></article>");
+        parser.end("<article><img><aside><i id=two></i></aside></article>");
+
+        expect(notes.map((note) => name(note))).toStrictEqual([
+            "i#one",
+            "i#two",
+        ]);
+    });
+
+    it.each([
+        ["<p><img><a>1</a><a>2</a></p>"],
+        ["<p><a>1</a><img><a>2</a></p>"],
+    ])("finds an image where it was before a link moved it: %s", (page) => {
+        const cornet = new Cornet();
+        const callback = vi.fn<(element: Element) => void>();
+        cornet.select("a", () => {
+            for (const image of getElementsByTagName("img", cornet.root)) {
+                appendChild(cornet.root, image);
+            }
+        });
+        cornet.select("p:has(img)", callback);
+        new Parser(cornet).end(page);
+
+        expect(callback).toHaveBeenCalledOnce();
+        expect(render(cornet.root)).toBe("<p><a>1</a><a>2</a></p><img>");
+    });
+
+    it("reports a list item once that was moved to the next list", () => {
+        const cornet = new Cornet();
+        const items: Element[] = [];
+        cornet.select("li:last-child", (item) => {
+            items.push(item);
+        });
+        const parser = new Parser(cornet);
+        parser.write("<ul><li id=one></ul><ol>");
+        for (const list of getElementsByTagName("ol", cornet.root)) {
+            for (const item of items) appendChild(list, item);
+        }
+        parser.end("</ol>");
+
+        expect(render(cornet.root)).toBe(
+            '<ul></ul><ol><li id="one"></li></ol>',
+        );
+        expect(items).toHaveLength(1);
     });
 });

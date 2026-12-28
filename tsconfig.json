@@ -1,12 +1,13 @@
 {
     "compilerOptions": {
         /* Basic Options */
-        "target": "ES2022",
+        "target": "ES2023",
         "module": "nodenext",
         "moduleResolution": "nodenext",
-        "lib": ["ES2022"],
+        "lib": ["ES2023"],
         "declaration": true,
         "noEmit": true,
+        "erasableSyntaxOnly": true,
         "types": ["node"],
         "skipLibCheck": true,
 
@@ -21,6 +22,7 @@
         "noImplicitOverride": true,
         "noImplicitReturns": true,
         "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
 

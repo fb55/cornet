@@ -90,6 +90,46 @@ describe("select", () => {
         ]);
     });
 
+    it("yields what only the end of the page settles once, after the rest", async () => {
+        expect.assertions(3);
+
+        const chunks = ["<p><b>1</b>", "<i></i></p>", "<p><b>2</b></p><b>3"];
+
+        await expect(texts(chunks, "p:has(i) b")).resolves.toStrictEqual(["1"]);
+        await expect(texts(chunks, "b:last-child")).resolves.toStrictEqual([
+            "2",
+            "3",
+        ]);
+        await expect(
+            texts(chunks, "b, p:not(:first-child) > b"),
+        ).resolves.toStrictEqual(["1", "2", "3"]);
+    });
+
+    it("can be left while elements of the end are waiting", async () => {
+        expect.assertions(3);
+
+        const close = vi.fn<() => void>();
+        function* chunks(): Generator<string> {
+            try {
+                yield "<ul><li>1</li><li>2</li>";
+                yield "<li>3</li></ul>";
+            } finally {
+                close();
+            }
+        }
+        const found: string[] = [];
+        for await (const element of select(chunks(), "ul:has(li) *")) {
+            found.push(textContent(element));
+            break;
+        }
+
+        expect(found).toStrictEqual(["1"]);
+        expect(close).toHaveBeenCalledOnce();
+        await expect(
+            selectOne(chunks(), "li:not(:first-child)"),
+        ).resolves.toMatchObject({ children: [{ data: "2" }] });
+    });
+
     it("reads bytes and text in turns", async () => {
         expect.assertions(1);
 

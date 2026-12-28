@@ -1,9 +1,5 @@
-export {
-    Cornet,
-    type CornetOptions,
-    type ElementSelector,
-    type SelectOptions,
-} from "./cornet.js";
+export { Cornet, type CornetOptions } from "./cornet.js";
+export type { ElementSelector, SelectOptions } from "./matching/matching.js";
 export {
     select,
     selectOne,

@@ -107,6 +107,8 @@ export default defineConfig({
             "error",
             { accessibility: "no-public" },
         ],
+        // The types of exported classes have to be written out.
+        "typescript/no-inferrable-types": ["error", { ignoreProperties: true }],
         "typescript/explicit-function-return-type": [
             "error",
             { allowExpressions: true },
@@ -206,12 +208,15 @@ export default defineConfig({
         ],
         // Ceilings on the size of a function.
         "max-statements": ["error", 20],
+        "max-params": ["error", 4],
         "max-lines-per-function": ["error", 60],
         // Files over 500 lines need a strong reason.
         "max-lines": [
             "error",
             { max: 500, skipBlankLines: true, skipComments: true },
         ],
+        // Small classes sit next to the one that uses them.
+        ...off("max-classes-per-file"),
         // Positions and counts are literals.
         ...off("no-magic-numbers"),
         ...off(
@@ -232,6 +237,7 @@ export default defineConfig({
             "sort-imports",
             // The public API is named exports, declared where they are defined.
             "import/no-named-export",
+            "import/prefer-default-export",
             "import/group-exports",
             // The exported types sit above the class that uses them.
             "import/exports-last",
