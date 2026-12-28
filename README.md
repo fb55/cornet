@@ -223,6 +223,9 @@ make cornet save the children of all ancestors of each element that it reports
 from then on. Those children stay reachable for as long as their parent, even if
 the selector is stopped.
 
+This is checked with random selectors and documents: `npm run fuzz` compares
+cornet with css-select (with `cacheResults: false`) for a minute.
+
 ## Changes from 0.1
 
 - `Cornet` is a named export: `import { Cornet } from "cornet"`. CommonJS callers

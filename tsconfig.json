@@ -7,6 +7,7 @@
         "lib": ["ES2023"],
         "declaration": true,
         "noEmit": true,
+        "allowImportingTsExtensions": true,
         "erasableSyntaxOnly": true,
         "types": ["node"],
         "skipLibCheck": true,
@@ -29,5 +30,5 @@
         /* Module Resolution Options */
         "resolveJsonModule": true
     },
-    "include": ["src", "*.config.ts"]
+    "include": ["src", "fuzz", "*.config.ts"]
 }

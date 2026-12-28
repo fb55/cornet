@@ -294,6 +294,21 @@ export default defineConfig({
             ),
         },
         {
+            files: ["fuzz/**"],
+            rules: off(
+                // Random numbers are made of bits.
+                "no-bitwise",
+                // The attribute `x`.
+                "id-length",
+                // What threads and modules hand over has no type.
+                "typescript/no-unsafe-type-assertion",
+                // Types come from the source, the code from the build.
+                "import/no-namespace",
+                // The threads of Node.js don't have origins.
+                "unicorn/require-post-message-target-origin",
+            ),
+        },
+        {
             files: ["*.config.ts"],
             // Rules and options are grouped by topic, not sorted.
             rules: off("sort-keys"),
