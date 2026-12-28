@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": false,
+        "outDir": "dist",
+        "rootDir": "./src",
+        "isolatedDeclarations": true,
+        "skipLibCheck": false
+    },
+    "include": ["src"],
+    "exclude": ["**/*.spec.ts"]
+}
