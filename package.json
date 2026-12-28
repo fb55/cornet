@@ -38,7 +38,11 @@
     "scripts": {
         "build": "npm run clean && tsc -p tsconfig.build.json",
         "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
-        "lint": "tsc",
+        "format": "npm run lint:ox -- --fix && npm run format:ox",
+        "format:ox": "oxfmt",
+        "lint": "npm run lint:ox && npm run lint:ts && npm run format:ox -- --check",
+        "lint:ox": "oxlint",
+        "lint:ts": "tsc",
         "prepare": "npm run build",
         "test": "npm run test:vi && npm run lint",
         "test:vi": "vitest run"
@@ -51,6 +55,9 @@
     "devDependencies": {
         "@types/node": "^26.6.12",
         "htmlparser2": "^12.0.0",
+        "oxfmt": "^0.84.0",
+        "oxlint": "^1.99.0",
+        "oxlint-tsgolint": "^7.1.2000",
         "typescript": "~7.1.2",
         "vitest": "^5.1.2"
     },
