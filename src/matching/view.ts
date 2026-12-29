@@ -116,7 +116,7 @@ export class View {
         );
     }
 
-    // Like `getText()` of domutils.
+    // The text of a node, with a line break for each `<br>`.
     #textOf(node: AnyNode): string {
         let text = "";
         const nodes = [node];
