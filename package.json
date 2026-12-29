@@ -15,11 +15,11 @@
     "author": "Felix Boehm <me@feedic.com>",
     "repository": {
         "type": "git",
-        "url": "https://github.com/fb55/node-cornet.git"
+        "url": "https://github.com/fb55/cornet.git"
     },
     "funding": {
         "type": "github",
-        "url": "https://github.com/fb55/node-cornet?sponsor=1"
+        "url": "https://github.com/fb55/cornet?sponsor=1"
     },
     "files": [
         "dist"
