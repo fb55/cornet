@@ -1,0 +1,55 @@
+name: Node.js CI
+
+on:
+    push:
+        branches-ignore:
+            - "dependabot/**"
+    pull_request:
+
+env:
+    CI: true
+    FORCE_COLOR: 2
+
+permissions:
+    contents: read
+
+jobs:
+    lint:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7.0.1
+            - uses: actions/setup-node@v7.2.0
+              with:
+                  node-version: lts/*
+                  cache: npm
+            - run: npm ci
+            - run: npm run lint
+
+    test:
+        name: Node ${{ matrix.node }}
+        runs-on: ubuntu-latest
+
+        strategy:
+            fail-fast: false
+            matrix:
+                node:
+                    - 20
+                    - 22
+                    - 24
+                    - 26
+                    - "lts/*"
+
+        steps:
+            - uses: actions/checkout@v7.0.1
+            - name: Use Node.js ${{ matrix.node }}
+              uses: actions/setup-node@v7.2.0
+              with:
+                  node-version: ${{ matrix.node }}
+                  cache: npm
+            - run: npm ci
+            - name: Run tests
+              run: npm run test:vi
+            - name: Load the built package
+              run: |
+                  node --input-type=module -e 'import { Cornet } from "cornet"'
+                  node -e 'if (!require("cornet").Cornet) throw new Error("No exports")'
