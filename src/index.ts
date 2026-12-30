@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-nodejs-modules -- The package runs in Node.js.
 import { EventEmitter } from "node:events";
 
 import { compile } from "css-select";
@@ -10,9 +11,11 @@ import {
 import { removeElement } from "domutils";
 
 /** Tests an element. */
+// oxlint-disable-next-line import/group-exports -- Each type is exported where it is declared.
 export type ElementTest = (element: Element) => boolean;
 
 /** The events of a handler, and what their listeners receive. */
+// oxlint-disable-next-line import/group-exports -- Each type is exported where it is declared.
 export interface CornetEvents {
     dom: [dom: ChildNode[]];
     element: [element: Element];
@@ -20,6 +23,7 @@ export interface CornetEvents {
 
 /** A handler for htmlparser2 that reports elements while the page is parsed. */
 export class Cornet extends DomHandler {
+    // oxlint-disable-next-line unicorn/prefer-event-target -- The listeners receive values, not events.
     readonly #events = new EventEmitter();
 
     /**
@@ -76,6 +80,7 @@ export class Cornet extends DomHandler {
      */
     select(
         selector: string | ElementTest,
+        // oxlint-disable-next-line promise/prefer-await-to-callbacks -- It is called for every match.
         callback: (element: Element) => void,
     ): (element: Element) => void {
         // The document changes between tests, so nothing can be cached.
@@ -85,6 +90,7 @@ export class Cornet extends DomHandler {
                 ? compile<ChildNode, Element>(selector, options)
                 : selector;
         function listener(element: Element): void {
+            // oxlint-disable-next-line node/callback-return, promise/prefer-await-to-callbacks -- It is called for every match.
             if (matches(element)) callback(element);
         }
         this.on("element", listener);

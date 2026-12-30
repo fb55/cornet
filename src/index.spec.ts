@@ -35,7 +35,9 @@ function name(element: Element): string {
     return id ? `${element.name}#${id}` : element.name;
 }
 
+// oxlint-disable-next-line max-lines-per-function -- The tests of one class.
 describe("cornet", () => {
+    // oxlint-disable-next-line max-statements -- The checks follow one page as it is written.
     it("reports an element when its closing tag was read", () => {
         const cornet = new Cornet();
         const callback = vi.fn<(element: Element) => void>();

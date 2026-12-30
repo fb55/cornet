@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-nodejs-modules -- The configuration runs in Node.js.
 import { builtinModules } from "node:module";
 
 import { defineConfig } from "oxlint";
@@ -191,11 +192,6 @@ export default defineConfig({
         "unicorn/prefer-node-protocol": "error",
         "unicorn/prefer-number-properties": "error",
 
-        // Tests pass `undefined` on purpose, and the callbacks get it for no result.
-        "unicorn/no-useless-undefined": [
-            "error",
-            { checkArguments: false, checkArrowFunctionBody: false },
-        ],
         "import/consistent-type-specifier-style": [
             "error",
             "prefer-top-level-if-only-type-imports",
@@ -204,9 +200,6 @@ export default defineConfig({
             "error",
             { onlyFunctionsWithAsyncKeyword: true },
         ],
-        // Ceilings on the size of a function.
-        "max-statements": ["error", 20],
-        "max-lines-per-function": ["error", 60],
         // Files over 500 lines need a strong reason.
         "max-lines": [
             "error",
@@ -214,32 +207,18 @@ export default defineConfig({
         ],
         // Positions and counts are literals.
         ...off("no-magic-numbers"),
-        ...off(
-            // The nodes of domhandler have `null` for no parent and no sibling.
-            "unicorn/no-null",
-            // `select()` calls back for every match, wherever that is.
-            "promise/prefer-await-to-callbacks",
-            "node/callback-return",
-            // `Cornet` has the events of Node.js, as before.
-            "unicorn/prefer-event-target",
-        ),
         // Contradicts unicorn/prefer-ternary.
         ...off("no-ternary"),
-        // The streams and events of Node.js.
-        ...off("import/no-nodejs-modules"),
-        // Use the type-aware rule so returning an existing promise also counts.
+        // The type-aware rule below also accepts functions that return a promise.
         "require-await": "off",
         "typescript/require-await": "error",
         ...off(
             // `let x = undefined` would contradict unicorn/no-useless-undefined.
             "init-declarations",
-            // Oxfmt sorts imports.
+            // Contradicts oxfmt, which sorts the imports.
             "sort-imports",
-            // The public API is named exports, declared where they are defined.
+            // The public API is named exports.
             "import/no-named-export",
-            "import/group-exports",
-            // The exported types sit above the class that uses them.
-            "import/exports-last",
         ),
         ...off(
             // TypeScript has the types, and JSDoc copies of them would go stale.
@@ -278,17 +257,6 @@ export default defineConfig({
                     },
                 ],
             },
-        },
-        {
-            files: ["**/*.spec.ts"],
-            rules: off(
-                // The tests check the module's exports through its namespace.
-                "import/no-namespace",
-                "import/namespace",
-                // Statement counts and lengths of test suites say little.
-                "max-statements",
-                "max-lines-per-function",
-            ),
         },
         {
             files: ["*.config.ts"],
