@@ -205,8 +205,6 @@ export default defineConfig({
             "error",
             { max: 500, skipBlankLines: true, skipComments: true },
         ],
-        // Positions and counts are literals.
-        ...off("no-magic-numbers"),
         // Contradicts unicorn/prefer-ternary.
         ...off("no-ternary"),
         // The type-aware rule below also accepts functions that return a promise.

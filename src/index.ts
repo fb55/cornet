@@ -75,13 +75,12 @@ export class Cornet extends DomHandler {
      * Calls back for every element a selector matches, when it closes.
      *
      * @param selector - A selector, or a function that tests an element.
-     * @param callback - Receives the element.
+     * @param onMatch - Receives the element.
      * @returns The listener, for `removeListener`.
      */
     select(
         selector: string | ElementTest,
-        // oxlint-disable-next-line promise/prefer-await-to-callbacks -- It is called for every match.
-        callback: (element: Element) => void,
+        onMatch: (element: Element) => void,
     ): (element: Element) => void {
         // The document changes between tests, so nothing can be cached.
         const options = { cacheResults: false };
@@ -90,8 +89,7 @@ export class Cornet extends DomHandler {
                 ? compile<ChildNode, Element>(selector, options)
                 : selector;
         function listener(element: Element): void {
-            // oxlint-disable-next-line node/callback-return, promise/prefer-await-to-callbacks -- It is called for every match.
-            if (matches(element)) callback(element);
+            if (matches(element)) onMatch(element);
         }
         this.on("element", listener);
         return listener;

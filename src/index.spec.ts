@@ -37,7 +37,6 @@ function name(element: Element): string {
 
 // oxlint-disable-next-line max-lines-per-function -- The tests of one class.
 describe("cornet", () => {
-    // oxlint-disable-next-line max-statements -- The checks follow one page as it is written.
     it("reports an element when its closing tag was read", () => {
         const cornet = new Cornet();
         const callback = vi.fn<(element: Element) => void>();
@@ -54,8 +53,10 @@ describe("cornet", () => {
 
         const [[element] = []] = callback.mock.calls;
 
-        expect(element?.children).toHaveLength(2);
-        expect(element?.parent).toMatchObject({ name: "div" });
+        expect(element).toMatchObject({
+            children: [{ data: "one " }, { name: "b" }],
+            parent: { name: "div" },
+        });
     });
 
     it("reports inner elements before outer ones", () => {
