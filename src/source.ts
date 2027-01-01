@@ -40,6 +40,7 @@ export function select(
         parser.pause();
     });
 
+    // Only this part is a generator, so a wrong selector throws right away.
     async function* elements(): AsyncGenerator<Element, void, undefined> {
         const decoder = new TextDecoder();
         const chunks =
@@ -49,6 +50,7 @@ export function select(
 
         for await (const chunk of chunks) {
             parser.write(
+                // Bytes before a string can end within a character.
                 typeof chunk === "string"
                     ? decoder.decode() + chunk
                     : decoder.decode(chunk, { stream: true }),
