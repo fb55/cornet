@@ -20,6 +20,7 @@ export class Random {
      * @returns An integer from 0 up to, but not including, the limit.
      */
     below(limit: number): number {
+        // Mulberry32, with a step that depends on the seed.
         this.#state = (this.#state + this.#step) >>> 0;
         let mixed = this.#state;
         mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);

@@ -279,6 +279,7 @@ export class Matching {
             if (
                 this.#isActive(selection) &&
                 (!test || test(element)) &&
+                // The test can stop the selector.
                 this.#isActive(selection)
             ) {
                 if (once === true) this.#selections.delete(selection);
