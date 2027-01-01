@@ -16,7 +16,7 @@ elements before the page is finished. Selectors are those of
 > [Wikipedia](https://en.wikipedia.org/wiki/Cornet)
 
 (It started as a small replacement for
-[trumpet](https://github.com/substack/node-trumpet).)
+[trumpet](https://www.npmjs.com/package/trumpet).)
 
 ## Install
 
