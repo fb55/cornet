@@ -248,6 +248,8 @@ export default defineConfig({
             "vitest/no-importing-vitest-globals",
             // Contradicts vitest/prefer-strict-boolean-matchers.
             "vitest/prefer-to-be-truthy",
+            // Contradicts vitest/valid-title.
+            "vitest/prefer-describe-function-title",
             // Contradicts vitest/prefer-called-once.
             "vitest/prefer-called-times",
             // Contradicts vitest/require-hook.

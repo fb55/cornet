@@ -3,12 +3,10 @@
 Find and change elements of an HTML or XML page with CSS selectors, while the
 page is still being parsed.
 
-cornet is a handler for [htmlparser2](https://github.com/fb55/htmlparser2). It
-builds the document like
-[domhandler](https://github.com/fb55/domhandler) does, and calls you with every
-element that matches a selector, as soon as the element is complete. You can
-read a few elements without waiting for the rest of the page, or change
-elements before the page is finished. Selectors are those of
+Read a few elements without downloading the rest of the page, or change elements
+before the page is finished. The page is parsed by
+[htmlparser2](https://github.com/fb55/htmlparser2), elements are those of
+[domhandler](https://github.com/fb55/domhandler), and selectors are those of
 [css-select](https://github.com/fb55/css-select).
 
 > The **cornet** is a brass instrument very similar to the trumpet, distinguished
@@ -20,36 +18,64 @@ elements before the page is finished. Selectors are those of
 
 ## Install
 
-    npm install cornet htmlparser2
+    npm install cornet
 
-The examples also use domutils and dom-serializer, which you install the same way.
+The examples also use domutils, dom-serializer, encoding-sniffer and
+htmlparser2, which you install the same way.
 
-## Example
+## Read elements
+
+`select()` takes a page as a stream and yields the elements that match, each as
+soon as it is complete. When you leave the loop, the stream is closed, which stops
+the download.
 
 ```js
-import { Cornet } from "cornet";
+import { select } from "cornet";
 import { textContent } from "domutils";
-import { Parser } from "htmlparser2";
 
-const cornet = new Cornet();
-
-cornet.remove("script");
-cornet.select("li > a[href]", (link) => {
-    console.log(textContent(link), link.attribs.href);
+const { body } = await fetch("https://example.com/news", {
+    signal: AbortSignal.timeout(10_000),
 });
 
-const parser = new Parser(cornet);
-parser.write('<ul><li><a href="/one">One</a></li>'); //=> One /one
-parser.write('<li><a href="/two">Two</a></li></ul>'); //=> Two /two
-parser.end();
+let count = 0;
+
+for await (const link of select(body ?? [], "article h2 > a[href]")) {
+    console.log(textContent(link), link.attribs.href);
+    if (++count === 2) break; // Two are enough: stop the download.
+}
+//=> First story /1
+//=> Second story /2
 ```
 
-To parse a stream, pass the handler to htmlparser2's `WritableStream` or
-`WebWritableStream` instead.
+The bytes of a stream are read as UTF-8. For pages in other encodings, decode
+them first, for example with the `DecodeStream` of
+[encoding-sniffer](https://github.com/fb55/encoding-sniffer), which finds out the
+encoding like browsers do:
 
-Once parsing has ended, `cornet.root` is the document with all changes.
-[dom-serializer](https://github.com/cheeriojs/dom-serializer) turns it into
-markup again:
+```js
+import { pipeline } from "node:stream";
+
+import { selectOne } from "cornet";
+import { textContent } from "domutils";
+import { DecodeStream } from "encoding-sniffer";
+
+const { body, headers } = await fetch("https://example.com/japanese");
+const type = headers.get("content-type");
+const [, charset] = /charset="?([^";]+)/i.exec(type) ?? [];
+const decoder = new DecodeStream({ transportLayerEncodingLabel: charset });
+const page = pipeline(body ?? [], decoder, () => {}); // `selectOne()` reports errors.
+
+const title = await selectOne(page, "title");
+if (title) console.log(textContent(title)); //=> 日本
+```
+
+## Change elements
+
+A `Cornet` is a handler for htmlparser2. It builds the document and calls you
+with the elements that match. Once parsing has ended, `cornet.root` is the
+document with all changes, which
+[dom-serializer](https://github.com/cheeriojs/dom-serializer) turns into markup
+again.
 
 ```js
 import { Cornet } from "cornet";
@@ -63,14 +89,38 @@ cornet.select("img", (image) => {
 });
 cornet.remove("[onclick]");
 
-new Parser(cornet).end(
-    "<p><img src=a.png><button onclick=x()>Buy</button></p>",
-);
+const parser = new Parser(cornet);
+parser.write("<p><img src=a.png>");
+parser.write("<button onclick=x()>Buy</button>");
+parser.end("</p>");
 
 console.log(render(cornet.root)); //=> <p><img src="a.png" loading="lazy"></p>
 ```
 
+To parse a stream, pass the handler to htmlparser2's `WritableStream` or
+`WebWritableStream` instead of its `Parser`.
+
 ## API
+
+### `select(source, selector, options)`
+
+Returns an async iterator over the elements of `source` that match `selector`.
+
+- `source` is a string, a `Uint8Array`, or anything that yields these: a Node.js
+  or web stream, the body of a response, a generator. It is read as you take the
+  elements. When you leave the loop, the `return()` of its iterator is called, if
+  there is one; the streams of Node.js and the web are closed by that.
+- `selector` is a selector, or a function that receives an element and returns
+  whether it matches.
+- `options` are those of [htmlparser2](https://github.com/fb55/htmlparser2) and
+  `Cornet`.
+
+To stop on a signal, pass the signal to what loads the page.
+
+### `selectOne(source, selector, options)`
+
+Returns a promise for the element that is complete first, or `null` if none
+matches, and closes the source.
 
 ### `new Cornet(options)`
 
