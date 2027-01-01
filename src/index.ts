@@ -11,11 +11,9 @@ import {
 import { removeElement } from "domutils";
 
 /** Tests an element. */
-// oxlint-disable-next-line import/group-exports -- Each type is exported where it is declared.
 export type ElementTest = (element: Element) => boolean;
 
 /** The events of a handler, and what their listeners receive. */
-// oxlint-disable-next-line import/group-exports -- Each type is exported where it is declared.
 export interface CornetEvents {
     dom: [dom: ChildNode[]];
     element: [element: Element];

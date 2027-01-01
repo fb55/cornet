@@ -215,8 +215,9 @@ export default defineConfig({
             "init-declarations",
             // Contradicts oxfmt, which sorts the imports.
             "sort-imports",
-            // The public API is named exports.
+            // The public API is named exports, declared where they are defined.
             "import/no-named-export",
+            "import/group-exports",
         ),
         ...off(
             // TypeScript has the types, and JSDoc copies of them would go stale.
