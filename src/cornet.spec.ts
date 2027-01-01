@@ -1,8 +1,9 @@
-import type { DomHandlerOptions, Element } from "domhandler";
+import { render } from "dom-serializer";
+import type { Element } from "domhandler";
 import { Parser } from "htmlparser2";
 import { describe, expect, it, vi } from "vitest";
 
-import { Cornet, type ElementTest } from "./index.js";
+import { Cornet, type CornetOptions, type ElementSelector } from "./index.js";
 
 /**
  * Parses a page.
@@ -13,9 +14,9 @@ import { Cornet, type ElementTest } from "./index.js";
  * @returns The names (and ids) of what the selector reports.
  */
 function select(
-    selector: string | ElementTest,
+    selector: ElementSelector,
     html: string,
-    options?: DomHandlerOptions,
+    options?: CornetOptions,
 ): string[] {
     const cornet = new Cornet(options);
     const found: string[] = [];
@@ -100,31 +101,143 @@ describe("cornet", () => {
         ]);
     });
 
-    it("returns the listener, so that a selector can be stopped", () => {
+    it("removes elements while they are being reported", () => {
         const cornet = new Cornet();
-        const callback = vi.fn<(element: Element) => void>();
-        const listener = cornet.select("p", callback);
-        const parser = new Parser(cornet);
+        const found: string[] = [];
 
-        parser.write("<p></p>");
-        cornet.removeListener("element", listener);
-        parser.write("<p></p>");
+        cornet.remove("i");
+        cornet.select("i", (element) => {
+            found.push(name(element));
+        });
+        new Parser(cornet).end("<p><i id=1></i><i id=2></i></p>");
 
-        expect(callback).toHaveBeenCalledOnce();
+        expect(found).toStrictEqual(["i#1", "i#2"]);
+        expect(render(cornet.root)).toBe("<p></p>");
     });
 
-    it("reports every element and the document as events", () => {
-        const cornet = new Cornet();
-        const elements: string[] = [];
-        const documents = vi.fn<(dom: unknown) => void>();
-        cornet.on("element", (element) => {
-            elements.push(name(element));
-        });
-        cornet.on("dom", documents);
-        new Parser(cornet).end("<p><b></b></p>");
+    describe("stopping a selector", () => {
+        const html = "<p id=1></p><p id=2></p><p id=3></p>";
 
-        expect(elements).toStrictEqual(["b", "p"]);
-        expect(documents).toHaveBeenCalledExactlyOnceWith(cornet.dom);
+        it("stops when the returned function is called", () => {
+            const cornet = new Cornet();
+            const found: string[] = [];
+            const stop = cornet.select("p", (element) => {
+                found.push(name(element));
+                stop();
+            });
+            new Parser(cornet).end(html);
+
+            expect(found).toStrictEqual(["p#1"]);
+        });
+
+        it("stops after the first match with `once`", () => {
+            const cornet = new Cornet();
+            const found: string[] = [];
+
+            cornet.remove("p", { once: true });
+            cornet.select(
+                "p",
+                (element) => {
+                    found.push(name(element));
+                },
+                { once: true },
+            );
+            new Parser(cornet).end(html);
+
+            expect(found).toStrictEqual(["p#1"]);
+            expect(cornet.dom).toHaveLength(2);
+        });
+
+        it("stops when a signal is aborted", () => {
+            const cornet = new Cornet();
+            const controller = new AbortController();
+            const found: string[] = [];
+            const { signal } = controller;
+
+            cornet.select(
+                "p",
+                (element) => {
+                    found.push(name(element));
+                    controller.abort();
+                },
+                { signal },
+            );
+            new Parser(cornet).end(html);
+
+            expect(found).toStrictEqual(["p#1"]);
+        });
+
+        it("doesn't call back if the signal is aborted by the function that tests", () => {
+            const cornet = new Cornet();
+            const controller = new AbortController();
+            const callback = vi.fn<() => void>();
+            const test = vi.fn<() => boolean>(() => {
+                controller.abort();
+                return true;
+            });
+
+            cornet.select(test, callback, { signal: controller.signal });
+            new Parser(cornet).end(html);
+
+            expect(test).toHaveBeenCalledOnce();
+            expect(callback).not.toHaveBeenCalled();
+        });
+
+        it("doesn't test an element if another callback has just stopped it", () => {
+            const cornet = new Cornet();
+            const test = vi.fn<() => boolean>();
+
+            cornet.select("p", () => {
+                stop();
+            });
+            const stop = cornet.select(test, vi.fn<() => void>());
+            new Parser(cornet).end(html);
+
+            expect(test).not.toHaveBeenCalled();
+        });
+    });
+
+    it("tests a selector added by a callback from the next element on", () => {
+        const cornet = new Cornet();
+        const found: [first: string, second: string][] = [];
+
+        cornet.select("p", (first) => {
+            cornet.select("p", (second) => {
+                found.push([name(first), name(second)]);
+            });
+        });
+        new Parser(cornet).end("<p id=1></p><p id=2></p>");
+
+        expect(found).toStrictEqual([["p#1", "p#2"]]);
+    });
+
+    it("reads selectors with the options of the handler", () => {
+        const xml = "<Feed><Item Id='1'/><item Id='2'/></Feed>";
+
+        expect(select("Item[Id]", xml, { xmlMode: true })).toStrictEqual([
+            "Item",
+        ]);
+        expect(select("Item", xml)).toStrictEqual(["item#2", "item#1"]);
+        expect(
+            select(":titled", "<p title=x id=1><p id=2>", {
+                pseudos: { titled: "[title]" },
+            }),
+        ).toStrictEqual(["p#1"]);
+    });
+
+    it("starts again when the parser is reset", () => {
+        const cornet = new Cornet();
+        const found: string[] = [];
+        cornet.select("p > b", (element) => {
+            found.push(name(element));
+        });
+        const parser = new Parser(cornet);
+
+        parser.write("<p><b id=1></b><b id=2>");
+        parser.reset();
+        parser.end("<b id=3></b><p><b id=4></b>");
+
+        expect(found).toStrictEqual(["b#1", "b#4"]);
     });
 
     it("tests only elements that close after `select()` was called", () => {

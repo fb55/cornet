@@ -217,15 +217,10 @@ export default defineConfig({
         ...off(
             // The nodes of domhandler have `null` for no parent and no sibling.
             "unicorn/no-null",
-            // `select()` calls back for every match, wherever that is.
-            "promise/prefer-await-to-callbacks",
-            "node/callback-return",
-            // `Cornet` has the events of Node.js, as before.
-            "unicorn/prefer-event-target",
         ),
         // Contradicts unicorn/prefer-ternary.
         ...off("no-ternary"),
-        // The streams and events of Node.js.
+        // The tests read the readme with the modules of Node.js.
         ...off("import/no-nodejs-modules"),
         // Use the type-aware rule so returning an existing promise also counts.
         "require-await": "off",

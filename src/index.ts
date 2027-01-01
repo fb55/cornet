@@ -1,6 +1,4 @@
-import { EventEmitter } from "node:events";
-
-import { compile } from "css-select";
+import { compile, type Options } from "css-select";
 import {
     type ChildNode,
     DomHandler,
@@ -9,95 +7,101 @@ import {
 } from "domhandler";
 import { removeElement } from "domutils";
 
-/** Tests an element. */
-export type ElementTest = (element: Element) => boolean;
+/**
+ * Settings of the handler: those of domhandler, and how selectors are read.
+ * Pass the same object to htmlparser2's `Parser`, so that both agree on
+ * `xmlMode` and the case of names.
+ */
+export interface CornetOptions
+    extends
+        DomHandlerOptions,
+        Pick<
+            Options<ChildNode, Element>,
+            | "lowerCaseAttributeNames"
+            | "lowerCaseTags"
+            | "pseudos"
+            | "quirksMode"
+        > {}
 
-/** The events of a handler, and what their listeners receive. */
-export interface CornetEvents {
-    dom: [dom: ChildNode[]];
-    element: [element: Element];
+/** A CSS selector, or a function that tests an element. */
+export type ElementSelector = string | ((element: Element) => boolean);
+
+/** When a selector stops, apart from the function `select()` returns. */
+export interface SelectOptions {
+    /** Stop after the first match. */
+    once?: boolean;
+    /** Stop once this is aborted. */
+    signal?: AbortSignal | undefined;
 }
 
-/** A handler for htmlparser2 that reports elements while the page is parsed. */
+/**
+ * A handler for htmlparser2 that builds the document and reports the
+ * elements a selector matches while the page is still being parsed.
+ */
 export class Cornet extends DomHandler {
-    readonly #events = new EventEmitter();
+    #selections: readonly ((element: Element) => void)[] = [];
+    readonly #selectorOptions: Options<ChildNode, Element>;
 
     /**
-     * @param options - Settings for the handler.
+     * @param options - Settings of the handler.
      */
-    constructor(options?: DomHandlerOptions) {
-        super(
-            (_error, dom) => {
-                this.#events.emit("dom", dom);
-            },
-            options,
-            (element) => {
-                this.#events.emit("element", element);
-            },
-        );
-    }
-
-    /**
-     * Calls a listener whenever an element has closed or the document is complete.
-     *
-     * @param event - `element` or `dom`.
-     * @param listener - Receives the element, or the nodes of the document.
-     * @returns The handler.
-     */
-    on<Name extends keyof CornetEvents>(
-        event: Name,
-        listener: (...values: CornetEvents[Name]) => void,
-    ): this {
-        this.#events.on(event, listener);
-        return this;
-    }
-
-    /**
-     * Stops calling a listener.
-     *
-     * @param event - The event it was added for.
-     * @param listener - The listener, or what `select` returned.
-     * @returns The handler.
-     */
-    removeListener<Name extends keyof CornetEvents>(
-        event: Name,
-        listener: (...values: CornetEvents[Name]) => void,
-    ): this {
-        this.#events.removeListener(event, listener);
-        return this;
+    constructor(options?: CornetOptions) {
+        super(undefined, options, (element) => {
+            for (const report of this.#selections) report(element);
+        });
+        // The document changes between tests, so nothing can be cached.
+        this.#selectorOptions = { ...options, cacheResults: false };
     }
 
     /**
      * Calls back for every element a selector matches, when it closes.
      *
      * @param selector - A selector, or a function that tests an element.
-     * @param callback - Receives the element.
-     * @returns The listener, for `removeListener`.
+     * @param onMatch - Receives the element. It may change the document.
+     * @param options - When to stop.
+     * @returns A function that stops the selector.
      */
     select(
-        selector: string | ElementTest,
-        callback: (element: Element) => void,
-    ): (element: Element) => void {
-        // The document changes between tests, so nothing can be cached.
-        const options = { cacheResults: false };
+        selector: ElementSelector,
+        onMatch: (element: Element) => void,
+        options?: SelectOptions,
+    ): () => void {
         const matches =
             typeof selector === "string"
-                ? compile<ChildNode, Element>(selector, options)
+                ? compile(selector, this.#selectorOptions)
                 : selector;
-        function listener(element: Element): void {
-            if (matches(element)) callback(element);
+        const { once, signal } = options ?? {};
+        let active = true;
+        const stop = (): void => {
+            if (active) {
+                active = false;
+                this.#selections = this.#selections.filter(
+                    (other) => other !== report,
+                );
+            }
+        };
+        function isActive(): boolean {
+            if (signal?.aborted === true) stop();
+            return active;
         }
-        this.on("element", listener);
-        return listener;
+        function report(element: Element): void {
+            if (isActive() && matches(element) && isActive()) {
+                if (once === true) stop();
+                onMatch(element);
+            }
+        }
+        this.#selections = [...this.#selections, report];
+        return stop;
     }
 
     /**
      * Removes every element a selector matches from the document.
      *
      * @param selector - A selector, or a function that tests an element.
-     * @returns The listener, for `removeListener`.
+     * @param options - When to stop.
+     * @returns A function that stops the selector.
      */
-    remove(selector: string | ElementTest): (element: Element) => void {
-        return this.select(selector, removeElement);
+    remove(selector: ElementSelector, options?: SelectOptions): () => void {
+        return this.select(selector, removeElement, options);
     }
 }
