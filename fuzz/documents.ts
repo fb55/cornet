@@ -72,12 +72,40 @@ const NAMES = words(
     "a address annotation-xml applet area article aside b base big body br button caption center code col colgroup dd desc details dialog div dl dt em embed fieldset font footer foreignObject form frame frameset h1 h2 head header hr html i iframe image img input keygen legend li link listing main malignmark marquee math menu meta mglyph mi mo mtext nobr noembed noframes noscript object ol optgroup option p param plaintext pre rb rp rt rtc ruby s script search section select small source span strike strong style summary svg table tbody td template textarea tfoot th thead title tr track tt u ul wbr x-y xmp",
 );
 
+/** The same for parse5, which treats most of these in a special way. */
+const HTML_VOCABULARIES: readonly [Names, ...Names[]] = [
+    ["b", "p", "i", "div", "a"],
+    ["a", "div", "span", "b", "ul", "li"],
+    ["b", "span", "p", "i", "em", "div"],
+    ["b", "i", "em", "div"],
+    ["a", "b", "em", "i", "u", "div"],
+    ["b", "i", "span", "div", "table"],
+    ["table", "tr", "td", "b", "tbody", "p"],
+    ["table", "a", "div", "td", "i"],
+    ["table", "caption", "col", "colgroup", "b", "th"],
+    ["form", "div", "b", "table", "input", "p"],
+    ["svg", "foreignObject", "p", "b", "title", "desc"],
+    ["math", "mi", "b", "p", "annotation-xml", "mglyph"],
+    ["html", "body", "p", "head", "title"],
+    ["frameset", "p", "html", "b", "frame", "noframes"],
+    ["head", "script", "body", "br", "style", "p"],
+    ["template", "table", "b", "p", "td"],
+    ["select", "option", "optgroup", "b", "table", "hr"],
+    ["button", "p", "b", "nobr", "h1"],
+    ["object", "marquee", "b", "p", "applet"],
+    ["dl", "dt", "dd", "b", "ruby", "rt"],
+    ["body", "a", "b", "p", "table", "form"],
+];
+
 /**
  * @param random - Where the choices come from.
+ * @param isHtml - Whether parse5 will read the document.
  * @returns Some tag names.
  */
-export function pickNames(random: Random): Names {
-    if (random.chance(50)) return random.pick(VOCABULARIES);
+export function pickNames(random: Random, isHtml = false): Names {
+    if (random.chance(50)) {
+        return random.pick(isHtml ? HTML_VOCABULARIES : VOCABULARIES);
+    }
     return [random.pick(NAMES), ...NAMES.filter(() => random.chance(4))];
 }
 

@@ -7,6 +7,7 @@
         "handler",
         "html",
         "htmlparser2",
+        "parse5",
         "selector",
         "streaming",
         "trumpet"
@@ -32,6 +33,10 @@
         ".": {
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
+        },
+        "./parse5": {
+            "types": "./dist/parse5/index.d.ts",
+            "default": "./dist/parse5/index.js"
         },
         "./package.json": "./package.json"
     },
@@ -62,8 +67,22 @@
         "oxfmt": "^0.85.0",
         "oxlint": "^1.100.0",
         "oxlint-tsgolint": "^7.1.2000",
+        "parse5": "^8.1.1",
+        "parse5-htmlparser2-tree-adapter": "^8.0.2",
         "typescript": "~7.1.2",
         "vitest": "^5.1.2"
+    },
+    "peerDependencies": {
+        "parse5": "^8.1.1",
+        "parse5-htmlparser2-tree-adapter": "^8.0.2"
+    },
+    "peerDependenciesMeta": {
+        "parse5": {
+            "optional": true
+        },
+        "parse5-htmlparser2-tree-adapter": {
+            "optional": true
+        }
     },
     "engines": {
         "node": ">=20.19.0"

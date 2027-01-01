@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /** The modules the examples import, as Vite resolves them. */
 const modules: Record<string, () => Promise<unknown>> = {
     cornet: async () => import("./index.js"),
+    "cornet/parse5": async () => import("./parse5/index.js"),
     "dom-serializer": async () => import("dom-serializer"),
     domutils: async () => import("domutils"),
     "encoding-sniffer": async () => import("encoding-sniffer"),

@@ -53,14 +53,20 @@ const LOOKS_AROUND = /[+<~]|:(?!(?:is|matches|not|where)\()/iu;
 /** What `:scope` stands for: as for `selectAll()`, it isn't an element. */
 const SCOPE = new Document([]);
 
+function isTemplate({ name }: Element): boolean {
+    return name === "template";
+}
+
 /** The selectors, which are tested when the parser closes an element. */
 export class Matching {
     /** The document as parsed, if a selector needs that. */
     view: View | undefined;
     /** How many elements were closed. */
     #count = 0;
-    /** What `#count` was then, from the first selector on that is late. */
+    /** What `#count` was then: with parse5, or once a selector is late. */
     #closedAt: WeakMap<Element, number> | undefined;
+    /** Whether parse5 builds the document, which can move open elements. */
+    readonly #isTree: boolean;
     readonly #options: MatchingOptions;
     readonly #selections = new Set<Selection>();
     #found: [Selection, Element][] = [];
@@ -69,9 +75,13 @@ export class Matching {
 
     /**
      * @param options - How selectors are read.
+     * @param view - The document as parsed by parse5.
      */
-    constructor(options: MatchingOptions = {}) {
+    constructor(options: MatchingOptions = {}, view?: View) {
         this.#options = options;
+        this.#isTree = view !== undefined;
+        if (view) this.#closedAt = new WeakMap();
+        this.view = view;
     }
 
     /**
@@ -100,8 +110,9 @@ export class Matching {
         if (this.#count > 0) this.#closedAt ??= new WeakMap();
         if (typeof selector === "string") {
             const { pseudos } = this.#options;
-            const [main, inside] = splitAtAncestor(parse(selector), pseudos);
-            const level = Math.max(0, levelOf(main, pseudos));
+            const around = { isTree: this.#isTree, pseudos };
+            const [main, inside] = splitAtAncestor(parse(selector), around);
+            const level = Math.max(0, levelOf(main, around));
             if (level > 0 || LOOKS_AROUND.test(selector)) {
                 this.view ??= new View();
             }
@@ -109,8 +120,9 @@ export class Matching {
             selection.matches = this.#compile(main);
             selection.inside = inside && this.#compile(inside);
         } else selection.test = selector;
-        // (If callbacks move an element, these can find it again.)
-        if (selection.level > 0 || selection.inside) {
+        // (If callbacks move an element, these can find it again. With parse5,
+        // the end tests all of them again.)
+        if (this.#isTree || selection.level > 0 || selection.inside) {
             selection.reported = new WeakSet();
         }
         this.#selections.add(selection);
@@ -121,13 +133,23 @@ export class Matching {
     }
 
     /**
+     * Remembers when an element was closed, for selectors that are added later.
+     *
+     * @param element - The element.
+     * @param isOpen - Whether it is open instead, maybe again.
+     */
+    mark(element: Element, isOpen = false): void {
+        this.#count++;
+        const time = isOpen ? Number.POSITIVE_INFINITY : this.#count;
+        this.#closedAt?.set(element, time);
+    }
+
+    /**
      * Reports the elements that are settled once this one is closed.
      *
      * @param closed - The element.
      */
     close(closed: Element): void {
-        this.#count++;
-        this.#closedAt?.set(closed, this.#count);
         for (const selection of this.#selections) {
             if (this.#isActive(selection)) {
                 this.#testBelow(selection, closed, selection.level);
@@ -147,7 +169,8 @@ export class Matching {
         for (const selection of selections) {
             if (this.#isActive(selection)) {
                 const { level } = selection;
-                if (level === Number.POSITIVE_INFINITY) {
+                // (Parse5 can have moved elements, so all are tested again.)
+                if (this.#isTree || level === Number.POSITIVE_INFINITY) {
                     this.#testAll(selection, root);
                 } else this.#testBelow(selection, root, level, true);
             }
@@ -211,14 +234,19 @@ export class Matching {
         } else waiting.add(element);
     }
 
+    // Tests all elements that weren't reported yet.
     #testAll(selection: Selection, root: Document): void {
-        const { matches, once } = selection;
+        const { inside, matches, once, test } = selection;
+        const known = new WeakMap<AnyNode, boolean>();
         for (const element of this.#elementsIn(root)) {
             // This can ask functions of the user, so it stops early.
             const isDone =
-                once === true && this.#found.at(-1)?.[0] === selection;
+                once === true && !test && this.#found.at(-1)?.[0] === selection;
             if (isDone || !this.#isActive(selection)) return;
-            if (matches(element)) this.#add(selection, element);
+            const isMatch = inside
+                ? inside(element) && this.#isIn(element, matches, known)
+                : matches(element);
+            if (isMatch) this.#add(selection, element);
         }
     }
 
@@ -244,24 +272,30 @@ export class Matching {
         if (
             reported?.has(element) !== true &&
             (skipped === 0 || (this.#closedAt?.get(element) ?? 0) > skipped) &&
-            (this.#options.xmlMode === true || !this.#isInTemplate(element))
+            (this.#options.xmlMode === true ||
+                !this.#isIn(element, isTemplate, this.#templates))
         ) {
             reported?.add(element);
             this.#found.push([selection, element]);
         }
     }
 
-    #isInTemplate(element: Element): boolean {
+    // Whether an ancestor matches. `known` has the same for nodes themselves.
+    #isIn(
+        element: Element,
+        matches: Test,
+        known: WeakMap<AnyNode, boolean>,
+    ): boolean {
         const passed: AnyNode[] = [];
         let isInside = false;
         let node = this.#parentOf(element);
         while (node && !isInside) {
-            const known = this.#templates.get(node);
-            isInside = known ?? (isTag(node) && node.name === "template");
+            const before = known.get(node);
+            isInside = before ?? (isTag(node) && matches(node));
             passed.push(node);
-            node = known === undefined ? this.#parentOf(node) : null;
+            node = before === undefined ? this.#parentOf(node) : null;
         }
-        for (const parent of passed) this.#templates.set(parent, isInside);
+        for (const parent of passed) known.set(parent, isInside);
         return isInside;
     }
 

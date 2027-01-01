@@ -2,7 +2,7 @@
  * Checks random documents on all cores until the time is up, and prints what
  * went wrong. Needs `npm run build` first.
  *
- *     node fuzz/run.ts <seconds> [first seed]
+ *     node fuzz/run.ts <seconds> [first seed] [htmlparser2 | parse5]
  */
 import { once } from "node:events";
 import { availableParallelism } from "node:os";
@@ -15,6 +15,8 @@ import {
 } from "node:worker_threads";
 
 import type * as Source from "../src/index.ts";
+import type * as TreeSource from "../src/parse5/index.ts";
+import { checkTree } from "./check-tree.ts";
 import { check } from "./check.ts";
 import type { Result as CheckResult } from "./comparison.ts";
 
@@ -35,16 +37,22 @@ interface Task {
     /** The number of threads: the seeds are dealt out in turns. */
     threads: number;
     until: number;
+    mode: string;
 }
 
-async function load(): Promise<(seed: number) => CheckResult> {
+async function load(mode: string): Promise<(seed: number) => CheckResult> {
+    if (mode === "parse5") {
+        const url = new URL("../dist/parse5/index.js", import.meta.url).href;
+        const { Cornet } = (await import(url)) as typeof TreeSource;
+        return (seed) => checkTree(Cornet, seed);
+    }
     const built = new URL("../dist/index.js", import.meta.url).href;
     const { Cornet } = (await import(built)) as typeof Source;
     return (seed) => check(Cornet, seed);
 }
 
-async function work({ first, threads, until }: Task): Promise<void> {
-    const run = await load();
+async function work({ first, threads, until, mode }: Task): Promise<void> {
+    const run = await load(mode);
     for (let start = first; Date.now() < until; start += BLOCK * threads) {
         const result: Result = {
             cases: 0,
@@ -64,7 +72,11 @@ async function work({ first, threads, until }: Task): Promise<void> {
     }
 }
 
-async function main(seconds: number, first: number): Promise<void> {
+async function main(
+    seconds: number,
+    first: number,
+    mode: string,
+): Promise<void> {
     const threads = availableParallelism();
     const until = Date.now() + seconds * 1000;
     const total: Result = { cases: 0, failures: [], matches: 0, seeds: 0 };
@@ -72,6 +84,7 @@ async function main(seconds: number, first: number): Promise<void> {
         Array.from({ length: threads }, async (_, index) => {
             const task: Task = {
                 first: first + index * BLOCK,
+                mode,
                 threads,
                 until,
             };
@@ -94,13 +107,17 @@ async function main(seconds: number, first: number): Promise<void> {
     );
     const { failures, ...counts } = total;
     process.stdout.write(
-        `${JSON.stringify({ ...counts, failures: failures.length, first })}\n`,
+        `${JSON.stringify({ ...counts, failures: failures.length, first, mode })}\n`,
     );
     process.exitCode = failures.length > 0 ? 1 : 0;
 }
 
 if (isMainThread) {
-    const [seconds = 60, first = 1] = process.argv.slice(2);
-    await main(Number(seconds), Number(first));
+    const [seconds = 60, first = 1, mode = "htmlparser2"] =
+        process.argv.slice(2);
+    if (mode !== "htmlparser2" && mode !== "parse5") {
+        throw new Error(`Unknown parser: ${mode}`);
+    }
+    await main(Number(seconds), Number(first), mode);
 }
 if (!isMainThread) await work(workerData as Task);
