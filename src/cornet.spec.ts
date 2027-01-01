@@ -36,6 +36,7 @@ function name(element: Element): string {
     return id ? `${element.name}#${id}` : element.name;
 }
 
+// oxlint-disable-next-line max-lines-per-function, max-statements -- The tests of one class.
 describe("cornet", () => {
     it("reports an element when its closing tag was read", () => {
         const cornet = new Cornet();
@@ -53,8 +54,10 @@ describe("cornet", () => {
 
         const [[element] = []] = callback.mock.calls;
 
-        expect(element?.children).toHaveLength(2);
-        expect(element?.parent).toMatchObject({ name: "div" });
+        expect(element).toMatchObject({
+            children: [{ data: "one " }, { name: "b" }],
+            parent: { name: "div" },
+        });
     });
 
     it("reports inner elements before outer ones", () => {
@@ -115,6 +118,7 @@ describe("cornet", () => {
         expect(render(cornet.root)).toBe("<p></p>");
     });
 
+    // oxlint-disable-next-line max-lines-per-function -- The ways to stop a selector.
     describe("stopping a selector", () => {
         const html = "<p id=1></p><p id=2></p><p id=3></p>";
 

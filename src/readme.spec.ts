@@ -1,3 +1,5 @@
+/* oxlint-disable import/no-nodejs-modules -- The tests read the readme in Node.js. */
+
 import { readFile } from "node:fs/promises";
 import { runInThisContext } from "node:vm";
 
