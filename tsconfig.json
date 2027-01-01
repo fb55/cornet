@@ -1,12 +1,14 @@
 {
     "compilerOptions": {
         /* Basic Options */
-        "target": "ES2022",
+        "target": "ES2023",
         "module": "nodenext",
         "moduleResolution": "nodenext",
-        "lib": ["ES2022"],
+        "lib": ["ES2023"],
         "declaration": true,
         "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "erasableSyntaxOnly": true,
         "types": ["node"],
         "skipLibCheck": true,
 
@@ -21,11 +23,12 @@
         "noImplicitOverride": true,
         "noImplicitReturns": true,
         "noPropertyAccessFromIndexSignature": true,
+        "noUncheckedIndexedAccess": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
 
         /* Module Resolution Options */
         "resolveJsonModule": true
     },
-    "include": ["src", "*.config.ts"]
+    "include": ["src", "fuzz", "*.config.ts"]
 }

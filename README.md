@@ -25,9 +25,9 @@ htmlparser2, which you install the same way.
 
 ## Read elements
 
-`select()` takes a page as a stream and yields the elements that match, each as
-soon as it is complete. When you leave the loop, the stream is closed, which stops
-the download.
+`select()` takes a page as a stream and yields the elements that match, usually
+[at their closing tag](#when-an-element-is-reported). When you leave the loop, the
+stream is closed, which stops the download.
 
 ```js
 import { select } from "cornet";
@@ -119,8 +119,9 @@ To stop on a signal, pass the signal to what loads the page.
 
 ### `selectOne(source, selector, options)`
 
-Returns a promise for the element that is complete first, or `null` if none
-matches, and closes the source.
+Returns a promise for the first element that `select()` would yield, or `null` if
+none matches, and closes the source. That is not always the first one in the
+document: an inner element comes before the one around it.
 
 ### `new Cornet(options)`
 
@@ -134,12 +135,7 @@ parser: `new Parser(new Cornet(options), options)`.
 Calls `callback` with every element that matches `selector`. `selector` can
 also be a function that receives an element and returns whether it matches.
 
-An element is reported when it closes, so inner elements come before outer ones.
-That is at its closing tag or, without one, where the parser ends it: a `<li>` at
-the next `<li>`, for example. The callback may change or remove it.
-
-What follows an element isn't known at that time, so selectors that depend on it,
-such as `:last-child`, don't work as expected.
+The callback may change the element, remove it, or put something in its place.
 
 Returns a function that stops the selector. There are two more ways to stop:
 
@@ -170,6 +166,66 @@ new Parser(cornet).end(
 Removes every element that matches `selector` from the document. Takes the same
 options and also returns a function that stops it.
 
+## When an element is reported
+
+cornet reports the same elements that css-select finds in the finished document
+(with `cacheResults: false`), as long as callbacks don't change the page and the
+selector is there from the start to the end. It never reports an element twice for
+one call of `select()`, also if a callback moves it. When it reports one depends on
+the selector:
+
+| Selector                                                                                 | Reported                          |
+| ---------------------------------------------------------------------------------------- | --------------------------------- |
+| `ul > li.new`, `h2 + p`, `li:nth-child(2n)`, `li:first-child a`, `li:has(img)`, `:empty` | at the closing tag of the element |
+| `li:last-child`, `li:not(:last-child)`, `h2:has(+ p)`, `ul:has(img) > li`, `:checked`    | at the closing tag of its parent  |
+| `tr:last-child > td`                                                                     | at that of its grandparent        |
+| `li:last-child a`, `article:has(img) h2`                                                 | when the `li`, `article` would be |
+| `article:has(img) h2 > a`, `li:nth-child(2 of .new)`, `:lang()`, functions in `pseudos`  | at the end of the document        |
+
+If the page leaves out a closing tag, the place where the parser ends the element
+counts: for a `<li>`, that can be the next `<li>`.
+
+So something that follows an element, or is inside of an ancestor, makes it wait:
+the `a` in `li:last-child a` comes at the end of the list. That only works for one
+element after a space, others wait for the end. So do lists with such a part. Any
+list waits for the part that is settled last: with `li:last-child, li.new`, both
+wait for the parent. Use two calls of `select()` to get each as early as possible.
+Replacing a pseudo-class of css-select with `pseudos` can make others wait for the
+end, too. If the parser never gets to the end, elements that are still waiting are
+not reported.
+
+Elements come in the order of these closing tags; those in one ancestor, and at the
+end, in the order of the document. If one tag settles several, the first `select()`
+call goes first.
+
+**What callbacks change.** Selectors still see an element where it was parsed
+after a callback has removed, replaced or wrapped it: `script + p` matches after
+you removed the script, and `cornet.remove("li:first-child")` removes one item
+of a list. Changes to attributes, names and text count for what is tested later:
+after `delete image.attribs.src`, `p:has(img[src])` no longer matches. With
+`div:has(img) p.new`, a class that a `<p>` gets after its parent was closed may
+come too late. Whether selectors see other elements that a callback adds or
+removes depends on what the other callbacks received, so don't rely on it.
+
+**Functions** in place of a selector are asked at the closing tag, and see the
+document as callbacks have left it.
+
+**Later calls.** A selector that is added while the page is being parsed, also by
+a callback, starts with the next element that is closed. It may miss what callbacks
+have removed before.
+
+**Templates**: as in css-select, elements inside of a `<template>` are not
+reported, unless `xmlMode` is set.
+
+**Memory.** With htmlparser2, removing links with `cornet.remove("a")` alone lets
+them be collected. Some selectors, including `li:last-child` and `[rel~=nofollow]`,
+make cornet save the children of all ancestors of each element that it reports
+from then on. Those children stay reachable for as long as their parent, even if
+the selector is stopped.
+
+This is checked with random selectors and documents: `npm run fuzz` compares
+cornet with css-select (with `cacheResults: false`) for a minute.
+
 ## Changes from 0.1
 
 - `Cornet` is a named export: `import { Cornet } from "cornet"`. CommonJS callers
@@ -182,6 +238,12 @@ options and also returns a function that stops it.
   `select()` returned.
 - Elements are those of domhandler 6, so current versions of domutils and
   dom-serializer work with them.
+- Selectors that depend on what follows an element, such as `:last-child`,
+  `:not(:last-child)` or `:has(+ p)`, used to be tested too early. Now they
+  [wait until they are certain](#when-an-element-is-reported).
+- Selectors find elements where they were parsed, also after a callback has
+  removed them.
+- Elements inside of a `<template>` are not reported.
 - With `xmlMode`, the names in a selector are case-sensitive.
 
 ## License

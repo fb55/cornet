@@ -1,7 +1,8 @@
 import type { Element } from "domhandler";
 import { Parser, type ParserOptions } from "htmlparser2";
 
-import { Cornet, type CornetOptions, type ElementSelector } from "./cornet.js";
+import { Cornet, type CornetOptions } from "./cornet.js";
+import type { ElementSelector } from "./matching/matching.js";
 
 /**
  * A page: text, bytes (read as UTF-8), or anything that yields these, such as
